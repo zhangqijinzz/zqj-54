@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Shuffle, Play, AlertOctagon, Send, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { Shuffle, Play, AlertOctagon, Send, CheckCircle2 } from 'lucide-react'
 import Timer from '@/components/Timer'
 import QuestionCard from '@/components/QuestionCard'
 import StructureHint from '@/components/StructureHint'
@@ -13,7 +13,6 @@ import { CATEGORY_CONFIG, TIME_LIMIT_OPTIONS, TimeLimit, Question } from '@/data
 type Phase = 'select' | 'ready' | 'answering' | 'result'
 
 export default function TrainingField() {
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [phase, setPhase] = useState<Phase>('select')
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null)
@@ -25,37 +24,36 @@ export default function TrainingField() {
   const [elapsedTime, setElapsedTime] = useState(0)
   const [showHint, setShowHint] = useState(false)
   const startTimeRef = useRef<number>(0)
-  const isPresetMode = searchParams.has('q')
+  const qidRef = useRef<string | null>(null)
+  const intensiveIdsRef = useRef<string[]>([])
+  const intensiveIndexRef = useRef<number>(-1)
 
   const { addPracticeRecord, addWeakPoint } = useStore()
 
   useEffect(() => {
-    const presetId = searchParams.get('q')
-    if (presetId) {
-      const presetQuestion = questions.find((q) => q.id === presetId)
-      if (presetQuestion) {
-        setCurrentQuestion(presetQuestion)
+    const qid = searchParams.get('qid')
+    const intensiveIds = searchParams.get('intensiveIds')
+    const intensiveIndex = searchParams.get('intensiveIndex')
+
+    if (intensiveIds) {
+      intensiveIdsRef.current = intensiveIds.split(',')
+      intensiveIndexRef.current = intensiveIndex ? parseInt(intensiveIndex, 10) : -1
+    }
+
+    if (qid && qid !== qidRef.current) {
+      qidRef.current = qid
+      const q = questions.find((q) => q.id === qid)
+      if (q) {
+        setCurrentQuestion(q)
         setAnswer('')
         setStuckCount(0)
         setElapsedTime(0)
         setShowHint(false)
         setPhase('ready')
       }
+      setSearchParams({}, { replace: true })
     }
-  }, [searchParams])
-
-  const loadQuestionById = useCallback((questionId: string) => {
-    const q = questions.find((q) => q.id === questionId)
-    if (q) {
-      setCurrentQuestion(q)
-      setAnswer('')
-      setStuckCount(0)
-      setElapsedTime(0)
-      setShowHint(false)
-      return q
-    }
-    return null
-  }, [])
+  }, [searchParams, setSearchParams])
 
   const pickQuestion = useCallback(() => {
     const cat = selectedCategory === 'all' ? undefined : selectedCategory
@@ -74,15 +72,6 @@ export default function TrainingField() {
       setPhase('ready')
     }
   }, [pickQuestion])
-
-  const handleBackToSelect = useCallback(() => {
-    if (isPresetMode) {
-      navigate('/review')
-    } else {
-      setPhase('select')
-      setCurrentQuestion(null)
-    }
-  }, [isPresetMode, navigate])
 
   const handleBeginAnswer = useCallback(() => {
     setPhase('answering')
@@ -120,6 +109,24 @@ export default function TrainingField() {
   }, [])
 
   const handleNext = useCallback(() => {
+    const ids = intensiveIdsRef.current
+    const idx = intensiveIndexRef.current
+    if (ids.length > 0 && idx >= 0 && idx + 1 < ids.length) {
+      const nextQid = ids[idx + 1]
+      intensiveIndexRef.current = idx + 1
+      const q = questions.find((q) => q.id === nextQid)
+      if (q) {
+        setCurrentQuestion(q)
+        setAnswer('')
+        setStuckCount(0)
+        setElapsedTime(0)
+        setShowHint(false)
+        setPhase('ready')
+        return
+      }
+    }
+    intensiveIdsRef.current = []
+    intensiveIndexRef.current = -1
     handleStart()
     setPhase('ready')
   }, [handleStart])
@@ -146,13 +153,9 @@ export default function TrainingField() {
 
   const handleResultClose = useCallback(() => {
     handleSaveRecord()
-    if (isPresetMode) {
-      navigate('/review')
-    } else {
-      setPhase('select')
-      setCurrentQuestion(null)
-    }
-  }, [handleSaveRecord, isPresetMode, navigate])
+    setPhase('select')
+    setCurrentQuestion(null)
+  }, [handleSaveRecord])
 
   const handleResultRetry = useCallback(() => {
     handleSaveRecord()
@@ -161,12 +164,8 @@ export default function TrainingField() {
 
   const handleResultNext = useCallback(() => {
     handleSaveRecord()
-    if (isPresetMode) {
-      navigate('/review')
-    } else {
-      handleNext()
-    }
-  }, [handleSaveRecord, handleNext, isPresetMode, navigate])
+    handleNext()
+  }, [handleSaveRecord, handleNext])
 
   return (
     <div className="min-h-screen bg-[#0f0f1a]">
@@ -265,22 +264,9 @@ export default function TrainingField() {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="space-y-6"
+                className="text-center space-y-6"
               >
-                <button
-                  onClick={handleBackToSelect}
-                  className="flex items-center gap-1.5 text-white/40 hover:text-white/70 text-sm transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  {isPresetMode ? '返回弱点复盘' : '返回选题'}
-                </button>
-                {isPresetMode && (
-                  <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ff6b35]/10 border border-[#ff6b35]/20">
-                    <span className="text-[#ff6b35] text-xs font-bold">🔥 弱点强化练习</span>
-                    <span className="text-white/40 text-xs">正在练习你标记过的卡壳题目</span>
-                  </div>
-                )}
-                <div className="text-center">
+                <div className="py-8">
                   <motion.div
                     initial={{ scale: 0.8 }}
                     animate={{ scale: 1 }}
@@ -304,19 +290,6 @@ export default function TrainingField() {
 
             {phase === 'answering' && (
               <div className="space-y-6">
-                <button
-                  onClick={handleBackToSelect}
-                  className="flex items-center gap-1.5 text-white/40 hover:text-white/70 text-sm transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  {isPresetMode ? '返回弱点复盘' : '返回选题'}
-                </button>
-                {isPresetMode && (
-                  <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ff6b35]/10 border border-[#ff6b35]/20">
-                    <span className="text-[#ff6b35] text-xs font-bold">🔥 弱点强化练习</span>
-                    <span className="text-white/40 text-xs">正在练习你标记过的卡壳题目</span>
-                  </div>
-                )}
                 <div className="flex justify-center">
                   <Timer
                     timeLimit={timeLimit}

@@ -201,7 +201,8 @@ export default function Review() {
                             whileHover={{ scale: 1.02 }}
                             whileTap={{ scale: 0.98 }}
                             onClick={() => {
-                              navigate(`/?q=${wp.questionId}`)
+                              const ids = intensiveList.map((wp) => wp.questionId).join(',')
+                              navigate(`/?qid=${wp.questionId}&intensiveIds=${ids}&intensiveIndex=${intensiveIndex}`)
                             }}
                             className="flex-1 py-2.5 rounded-xl bg-[#ff6b35] text-white text-sm font-bold flex items-center justify-center gap-2"
                           >
@@ -272,13 +273,6 @@ export default function Review() {
                           <span className="px-2.5 py-1 rounded-full bg-[#ff1744]/10 text-[#ff1744] text-xs font-bold">
                             ×{wp.stuckCount}
                           </span>
-                          <button
-                            onClick={() => navigate(`/?q=${wp.questionId}`)}
-                            className="w-8 h-8 rounded-lg bg-[#ff6b35]/10 hover:bg-[#ff6b35]/20 flex items-center justify-center transition-colors"
-                            title="去训练"
-                          >
-                            <Play className="w-3.5 h-3.5 text-[#ff6b35]" />
-                          </button>
                           <button
                             onClick={() => handleMarkMastered(wp.questionId)}
                             className="w-8 h-8 rounded-lg bg-[#00e676]/10 hover:bg-[#00e676]/20 flex items-center justify-center transition-colors"
